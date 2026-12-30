@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="대치 점심">
+<meta name="theme-color" content="#FAF7F2">
+<title>대치 직장인 맛집</title>
+<style>
+  :root{--bg:#FAF7F2;--surface:#fff;--ink:#2A241D;--muted:#7C7266;--line:#EAE3D8;--accent:#C8471B;--ok:#1F7A4D;--okbg:#E5F4EC;--nobg:#F1EEE9}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:Pretendard,-apple-system,'Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',system-ui,sans-serif}
+  button,input,select,textarea{font-family:inherit;color:var(--ink)}
+  button{cursor:pointer}
+  .wrap{max-width:520px;margin:0 auto;padding:18px 16px calc(32px + env(safe-area-inset-bottom))}
+  h1{font-size:21px;margin:0 0 12px}
+  .tabs{display:flex;gap:4px;background:#F0EAE0;padding:4px;border-radius:12px;margin-bottom:12px}
+  .tab{flex:1;border:0;background:transparent;padding:10px 0;border-radius:9px;font-weight:700;color:var(--muted)}
+  .tab.on{background:var(--surface);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.08)}
+  .panel,.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px}
+  .label{font-size:12px;font-weight:800;color:var(--muted);margin:10px 0 6px}
+  .label:first-child{margin-top:0}
+  .chips{display:flex;gap:6px;flex-wrap:wrap}
+  .chip{border:1px solid var(--line);background:#FCFBF8;border-radius:20px;padding:8px 12px;font-size:13px;font-weight:700;color:var(--muted)}
+  .chip.on{background:var(--ink);border-color:var(--ink);color:#fff}
+  input,select,textarea{width:100%;border:1px solid var(--line);border-radius:9px;background:#FCFBF8;padding:10px 12px;font-size:15px}
+  textarea{min-height:92px;resize:vertical}
+  .row{display:flex;gap:8px;align-items:center}
+  .count{font-size:13px;font-weight:800;color:var(--muted);margin:14px 2px 8px}
+  .top{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+  .name{font-size:17px;font-weight:800}
+  .meta{font-size:12px;color:var(--muted);margin-top:3px}
+  .dist{font-size:13px;font-weight:800;color:var(--accent);white-space:nowrap}
+  .badges{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}
+  .badge{font-size:11px;font-weight:800;padding:3px 9px;border-radius:20px;background:var(--nobg);color:var(--muted)}
+  .badge.yes{background:var(--okbg);color:var(--ok)}
+  .badge.sample{background:#FFF1CC;color:#805B00}
+  .menu{display:flex;justify-content:space-between;gap:8px;font-size:14px;padding:6px 0;border-top:1px dashed var(--line)}
+  .menu b{white-space:nowrap}
+  .rec{color:var(--accent);font-size:11px;font-weight:800;margin-right:5px}
+  .actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+  .btn{border:1px solid var(--line);background:#FCFBF8;border-radius:9px;padding:8px 12px;font-size:13px;font-weight:700;text-decoration:none;color:var(--ink)}
+  .btn.primary{background:var(--ink);border-color:var(--ink);color:#fff}
+  .btn.danger{color:#B3261E}
+  .empty{text-align:center;color:var(--muted);border:1px dashed var(--line);border-radius:12px;padding:22px 12px;font-size:14px;line-height:1.6}
+  .notice{font-size:12px;line-height:1.6;color:#805B00;background:#FFF7E0;border-radius:10px;padding:10px 12px;margin-bottom:10px}
+  .check{display:flex;gap:8px;align-items:center;font-size:13px;margin-top:10px}
+  .check input{width:auto}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🍚 대치 직장인 맛집</h1>
+  <div class="tabs">
+    <button class="tab" data-tab="find">맛집 찾기</button>
+    <button class="tab" data-tab="menu">가격대별 메뉴</button>
+    <button class="tab" data-tab="edit">식당 등록</button>
+  </div>
+  <div id="content"></div>
+</div>
+
+<script>
+var KEY = "daechi_eats_v1";
+/* 역·학원가 좌표는 대략적인 값입니다 */
+var AREAS = [
+  {name:"대치역", lat:37.4946, lng:127.0634},
+  {name:"대치 학원가", lat:37.4993, lng:127.0620},
+  {name:"한티역", lat:37.4962, lng:127.0528},
+  {name:"도곡역", lat:37.4909, lng:127.0554},
+  {name:"학여울역", lat:37.4966, lng:127.0714},
+  {name:"삼성역", lat:37.5089, lng:127.0631},
+  {name:"선릉역", lat:37.5045, lng:127.0490}
+];
+var RADII = [500, 1000, 2000, 3000, 5000];
+var BUDGETS = [{v:10000,label:"1만원 이하"},{v:15000,label:"1.5만원 이하"},{v:20000,label:"2만원 이하"},{v:30000,label:"3만원 이하"},{v:0,label:"전체"}];
+var CATS = ["한식","중식","일식","양식","분식","아시안","고기","기타"];
+
+/* 아래 식당은 전부 화면 확인용 가상 데이터입니다 */
+function S(id,name,cat,lat,lng,room,resv,menus){
+  return {id:id,name:name,cat:cat,lat:lat,lng:lng,room:room,resv:resv,phone:"",memo:"",sample:true,
+    menus:menus.map(function(m){return {name:m[0],price:m[1]};})};
+}
+var SAMPLES = [
+  S("s1","예시 국밥집","한식",37.4951,127.0622,false,false,[["돼지국밥",9500],["순대국밥",10000],["수육 반접시",18000]]),
+  S("s2","예시 한정식","한식",37.4978,127.0605,true,true,[["점심 정식",15000],["보리굴비 정식",28000]]),
+  S("s3","예시 중화요리","중식",37.4962,127.0569,true,true,[["짜장면",8000],["삼선짬뽕",12000],["점심 코스",25000]]),
+  S("s4","예시 초밥","일식",37.4993,127.0541,false,true,[["점심 초밥",15000],["특초밥",23000]]),
+  S("s5","예시 분식","분식",37.5001,127.0631,false,false,[["김밥",4500],["라볶이",8500]]),
+  S("s6","예시 파스타","양식",37.5039,127.0512,false,true,[["토마토 파스타",14000],["런치 세트",19000]]),
+  S("s7","예시 쌀국수","아시안",37.5078,127.0614,false,false,[["양지 쌀국수",10000],["분짜",14500]]),
+  S("s8","예시 고깃집","고기",37.4925,127.0572,true,true,[["점심 김치찌개",10000],["한우 불고기",22000],["한우 모둠 1인",45000]])
+];
+
+var db = {custom:[], hideSamples:false};
+var f = {tab:"find", area:0, me:null, radius:1000, budget:0, cat:"전체", room:false, resv:false, q:""};
+var editing = null;
+
+try{
+  var raw = JSON.parse(localStorage.getItem(KEY));
+  if(raw && Array.isArray(raw.custom)) db = {custom:raw.custom.map(clean).filter(Boolean), hideSamples:!!raw.hideSamples};
+}catch(e){}
+
+function save(){
+  try{ localStorage.setItem(KEY, JSON.stringify(db)); }
+  catch(e){ alert("이 브라우저에는 저장할 수 없어요. 새로고침하면 사라집니다."); }
+}
+function $(id){return document.getElementById(id);}
+function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
+function won(n){return n.toLocaleString("ko-KR")+"원";}
+function tri(v){return v===true||v===false?v:null;}
+
+/* 저장/가져오기 데이터 검증 */
+function clean(r){
+  if(!r || typeof r.name!=="string" || !r.name.trim() || !isFinite(r.lat) || !isFinite(r.lng)) return null;
+  return {
+    id:String(r.id||Math.random().toString(36).slice(2,10)).replace(/[^\w-]/g,""),
+    name:r.name.trim(), cat:CATS.indexOf(r.cat)>-1?r.cat:"기타",
+    lat:+r.lat, lng:+r.lng, room:tri(r.room), resv:tri(r.resv),
+    phone:String(r.phone||""), memo:String(r.memo||""), sample:false,
+    menus:(Array.isArray(r.menus)?r.menus:[]).filter(function(m){return m && m.name && m.price>0;})
+      .map(function(m){return {name:String(m.name), price:+m.price};})
+  };
+}
+
+function all(){return db.custom.concat(db.hideSamples?[]:SAMPLES);}
+function center(){return f.me || AREAS[f.area];}
+function meters(a,b){
+  var R=6371000, p=Math.PI/180;
+  var x=Math.sin((b.lat-a.lat)*p/2), y=Math.sin((b.lng-a.lng)*p/2);
+  return 2*R*Math.asin(Math.sqrt(x*x+Math.cos(a.lat*p)*Math.cos(b.lat*p)*y*y));
+}
+function distText(m){return m<1000?Math.round(m/10)*10+"m":(m/1000).toFixed(1)+"km";}
+function radiusText(m){return m<1000?m+"m":(m/1000)+"km";}
+function within(menus){return menus.filter(function(m){return !f.budget || m.price<=f.budget;});}
+
+function results(){
+  var c=center(), q=f.q.trim().toLowerCase();
+  return all().map(function(r){return {r:r, d:meters(c,r), menus:within(r.menus)};})
+    .filter(function(x){
+      var r=x.r;
+      return x.d<=f.radius
+        && (!f.budget || x.menus.length>0)
+        && (f.cat==="전체" || r.cat===f.cat)
+        && (!f.room || r.room===true)
+        && (!f.resv || r.resv===true)
+        && (!q || (r.name+" "+r.menus.map(function(m){return m.name;}).join(" ")).toLowerCase().indexOf(q)>-1);
+    })
+    .sort(function(a,b){return a.d-b.d;});
+}
+
+function chip(on,act,val,label){
+  return '<button class="chip'+(on?' on':'')+'" data-act="'+act+'" data-val="'+esc(val)+'" aria-pressed="'+on+'">'+esc(label)+'</button>';
+}
+function badge(v,label){
+  return '<span class="badge'+(v===true?' yes':'')+'">'+label+' '+(v===true?'가능':v===false?'불가':'미확인')+'</span>';
+}
+function roomBadge(v){
+  return '<span class="badge'+(v===true?' yes':'')+'">룸 '+(v===true?'있음':v===false?'없음':'미확인')+'</span>';
+}
+
+function filtersHtml(){
+  return '<div class="panel">'+
+    '<div class="label">기준 지역</div><div class="chips">'+
+      AREAS.map(function(a,i){return chip(!f.me&&f.area===i,"area",i,a.name);}).join("")+
+      chip(!!f.me,"me","","📍 내 위치")+'</div>'+
+    '<div class="label">반경</div><div class="chips">'+RADII.map(function(v){return chip(f.radius===v,"radius",v,radiusText(v));}).join("")+'</div>'+
+    '<div class="label">1인 가격대</div><div class="chips">'+BUDGETS.map(function(b){return chip(f.budget===b.v,"budget",b.v,b.label);}).join("")+'</div>'+
+    '<div class="label">종류</div><div class="chips">'+["전체"].concat(CATS).map(function(c){return chip(f.cat===c,"cat",c,c);}).join("")+'</div>'+
+    '<div class="label">조건</div><div class="chips">'+chip(f.room,"room","","🚪 룸 있음")+chip(f.resv,"resv","","📅 예약 가능")+'</div>'+
+    '<div class="label">검색</div><input id="q" type="search" placeholder="식당명 또는 메뉴" value="'+esc(f.q)+'">'+
+  '</div>';
+}
+
+function cardHtml(x){
+  var r=x.r, shown=(f.budget?x.menus:r.menus).slice().sort(function(a,b){return a.price-b.price;});
+  var q=encodeURIComponent(r.name);
+  return '<div class="card"><div class="top"><div><div class="name">'+esc(r.name)+'</div>'+
+    '<div class="meta">'+r.cat+(r.memo?' · '+esc(r.memo):'')+'</div></div><div class="dist">'+distText(x.d)+'</div></div>'+
+    '<div class="badges">'+(r.sample?'<span class="badge sample">가상 예시</span>':'')+roomBadge(r.room)+badge(r.resv,"예약")+'</div>'+
+    shown.map(function(m){return '<div class="menu"><span>'+esc(m.name)+'</span><b>'+won(m.price)+'</b></div>';}).join("")+
+    (r.sample?'':'<div class="actions">'+
+      (r.phone?'<a class="btn primary" href="tel:'+esc(r.phone.replace(/[^\d+]/g,""))+'">'+(r.resv?'전화 예약':'전화')+'</a>':'')+
+      '<a class="btn" target="_blank" rel="noopener" href="https://map.naver.com/p/search/'+q+'">네이버지도</a>'+
+      '<a class="btn" target="_blank" rel="noopener" href="https://map.kakao.com/link/search/'+q+'">카카오맵</a>'+
+      '<button class="btn" data-act="edit" data-val="'+r.id+'">수정</button>'+
+      '<button class="btn danger" data-act="del" data-val="'+r.id+'">삭제</button></div>')+
+  '</div>';
+}
+
+function emptyHtml(){
+  return '<div class="empty">조건에 맞는 곳이 없어요.<br>반경을 넓히거나 조건을 줄여 보세요.</div>';
+}
+function sampleNotice(list){
+  return list.some(function(x){return x.r.sample;})
+    ? '<div class="notice">“가상 예시” 식당은 실제로 없는 곳입니다. <b>식당 등록</b> 탭에서 실제 식당을 추가하고 예시를 숨기세요.</div>' : '';
+}
+
+/* 검색어 입력 중에도 키보드가 닫히지 않도록 결과만 다시 그립니다 */
+function renderResults(){
+  var list=results(), html=sampleNotice(list);
+  var base=(f.me?"내 위치":AREAS[f.area].name)+" 반경 "+radiusText(f.radius);
+  if(f.tab==="find"){
+    html+='<div class="count">'+base+' · '+list.length+'곳 (가까운 순)</div>';
+    html+=list.length?list.map(cardHtml).join(""):emptyHtml();
+  } else {
+    var rows=[];
+    list.forEach(function(x){x.r.menus.forEach(function(m){rows.push({m:m,x:x});});});
+    var tiers=[[0,10000,"1만원 이하"],[10000,15000,"1만원 초과 ~ 1.5만원"],[15000,20000,"1.5만원 초과 ~ 2만원"],[20000,30000,"2만원 초과 ~ 3만원"],[30000,Infinity,"3만원 초과"]];
+    var body="";
+    tiers.forEach(function(t){
+      if(f.budget && t[1]>f.budget) return;
+      var group=rows.filter(function(o){return o.m.price>t[0] && o.m.price<=t[1];})
+        .sort(function(a,b){return a.x.d-b.x.d || a.m.price-b.m.price;});
+      if(!group.length) return;
+      body+='<div class="count">'+t[2]+' · '+group.length+'개</div><div class="card">'+group.map(function(o){
+        var r=o.x.r;
+        return '<div class="menu"><span><span class="rec">'+distText(o.x.d)+'</span>'+esc(o.m.name)+
+          '<div class="meta">'+esc(r.name)+(r.sample?' (가상)':'')+(r.room?' · 룸':'')+(r.resv?' · 예약':'')+'</div></span><b>'+won(o.m.price)+'</b></div>';
+      }).join("")+'</div>';
+    });
+    html+='<div class="count">'+base+' · 가까운 순</div>'+(body||emptyHtml());
+  }
+  $("results").innerHTML=html;
+}
+
+function yn(id,val,yes,no){
+  return '<select id="'+id+'">'+
+    [["","미확인",null],["1",yes,true],["0",no,false]].map(function(o){return '<option value="'+o[0]+'"'+(val===o[2]?' selected':'')+'>'+o[1]+'</option>';}).join("")+'</select>';
+}
+function editHtml(){
+  var e=editing || {name:"",cat:"한식",lat:center().lat,lng:center().lng,room:null,resv:null,phone:"",memo:"",menus:[]};
+  return '<div class="panel">'+
+    '<div class="label">식당명 *</div><input id="f_name" value="'+esc(e.name)+'">'+
+    '<div class="label">종류</div><select id="f_cat">'+CATS.map(function(c){return '<option'+(e.cat===c?' selected':'')+'>'+c+'</option>';}).join("")+'</select>'+
+    '<div class="label">위치 * (위도, 경도)</div><input id="f_pos" value="'+e.lat.toFixed(5)+', '+e.lng.toFixed(5)+'">'+
+    '<div class="meta">지금 값은 '+(editing?'저장된 위치':'선택한 기준 지역')+'입니다. 정확한 거리를 보려면 식당 좌표로 바꾸거나, 식당에서 아래 버튼을 누르세요.</div>'+
+    '<div class="actions"><button class="btn" data-act="here">📍 현재 위치 넣기</button></div>'+
+    '<div class="label">메뉴 (한 줄에 하나: 메뉴명 가격)</div><textarea id="f_menus" placeholder="김치찌개 9000&#10;점심 정식 15,000">'+
+      esc(e.menus.map(function(m){return m.name+" "+m.price;}).join("\n"))+'</textarea>'+
+    '<div class="row"><div style="flex:1"><div class="label">룸</div>'+yn("f_room",e.room,"있음","없음")+'</div>'+
+    '<div style="flex:1"><div class="label">예약</div>'+yn("f_resv",e.resv,"가능","불가")+'</div></div>'+
+    '<div class="label">전화번호</div><input id="f_phone" type="tel" value="'+esc(e.phone)+'">'+
+    '<div class="label">메모</div><input id="f_memo" placeholder="예: 룸 8인까지" value="'+esc(e.memo)+'">'+
+    '<div class="actions"><button class="btn primary" data-act="save">'+(editing?'수정 저장':'등록')+'</button>'+
+      (editing?'<button class="btn" data-act="cancel">취소</button>':'')+'</div></div>'+
+    '<div class="panel"><div class="label">내가 등록한 식당 '+db.custom.length+'곳</div>'+
+      '<label class="check"><input type="checkbox" id="hide"'+(db.hideSamples?' checked':'')+'> 가상 예시 식당 숨기기</label>'+
+      '<div class="actions"><button class="btn" data-act="export">내보내기</button><button class="btn" data-act="import">가져오기</button></div>'+
+      '<input type="file" id="file" accept=".json,application/json" hidden>'+
+      '<div class="meta" style="margin-top:8px">데이터는 이 브라우저에만 저장됩니다. 동료와 공유하려면 내보낸 파일을 전달하세요.</div></div>';
+}
+
+function render(){
+  [].forEach.call(document.querySelectorAll(".tab"),function(b){b.classList.toggle("on",b.dataset.tab===f.tab);});
+  if(f.tab==="edit"){ $("content").innerHTML=editHtml(); return; }
+  $("content").innerHTML=filtersHtml()+'<div id="results"></div>';
+  renderResults();
+}
+
+function locate(done){
+  if(!navigator.geolocation){ alert("이 브라우저는 위치를 지원하지 않아요."); return; }
+  navigator.geolocation.getCurrentPosition(
+    function(p){done({lat:p.coords.latitude,lng:p.coords.longitude});},
+    function(){alert("위치를 가져오지 못했어요. 위치 권한을 확인해 주세요. (https 주소에서만 동작합니다)");},
+    {enableHighAccuracy:true,timeout:10000});
+}
+
+function saveForm(){
+  var name=$("f_name").value.trim();
+  var pos=$("f_pos").value.split(",").map(function(s){return parseFloat(s);});
+  if(!name){ alert("식당명을 입력해 주세요."); return; }
+  if(pos.length!==2 || !(Math.abs(pos[0])<=90) || !(Math.abs(pos[1])<=180)){ alert("위치는 “37.4946, 127.0634” 형식으로 입력해 주세요."); return; }
+  var menus=[], bad=[];
+  $("f_menus").value.split("\n").forEach(function(line){
+    line=line.trim(); if(!line) return;
+    var m=line.match(/^(.+?)[\s:]+([\d,]+)\s*원?$/);
+    var price=m?parseInt(m[2].replace(/,/g,""),10):0;
+    if(price>0) menus.push({name:m[1].trim(),price:price}); else bad.push(line);
+  });
+  if(bad.length){ alert("가격을 읽지 못한 줄이 있어요:\n"+bad.join("\n")); return; }
+  var val=function(id){var v=$(id).value;return v===""?null:v==="1";};
+  var r=clean({id:editing&&editing.id,name:name,cat:$("f_cat").value,lat:pos[0],lng:pos[1],
+    room:val("f_room"),resv:val("f_resv"),phone:$("f_phone").value.trim(),memo:$("f_memo").value.trim(),menus:menus});
+  var i=db.custom.findIndex(function(x){return x.id===r.id;});
+  if(i>-1) db.custom[i]=r; else db.custom.push(r);
+  editing=null; save(); f.tab="find"; render(); window.scrollTo(0,0);
+}
+
+function exportData(){
+  var a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(db.custom,null,2)],{type:"application/json"}));
+  a.download="daechi-eats.json"; a.click();
+  setTimeout(function(){URL.revokeObjectURL(a.href);},1000);
+}
+function importData(file){
+  var reader=new FileReader();
+  reader.onload=function(){
+    var list;
+    try{ list=JSON.parse(reader.result).map(clean).filter(Boolean); }catch(e){ alert("읽을 수 없는 파일이에요."); return; }
+    list.forEach(function(r){
+      var i=db.custom.findIndex(function(x){return x.id===r.id;});
+      if(i>-1) db.custom[i]=r; else db.custom.push(r);
+    });
+    save(); render(); alert(list.length+"곳을 가져왔어요.");
+  };
+  reader.readAsText(file);
+}
+
+document.addEventListener("click",function(ev){
+  var tab=ev.target.closest(".tab");
+  if(tab){ f.tab=tab.dataset.tab; editing=null; render(); return; }
+  var b=ev.target.closest("[data-act]");
+  if(!b) return;
+  var act=b.dataset.act, v=b.dataset.val;
+  if(act==="area"){ f.area=+v; f.me=null; render(); }
+  else if(act==="me"){ locate(function(p){f.me=p; render();}); }
+  else if(act==="radius"){ f.radius=+v; render(); }
+  else if(act==="budget"){ f.budget=+v; render(); }
+  else if(act==="cat"){ f.cat=v; render(); }
+  else if(act==="room"){ f.room=!f.room; render(); }
+  else if(act==="resv"){ f.resv=!f.resv; render(); }
+  else if(act==="here"){ locate(function(p){ if($("f_pos")) $("f_pos").value=p.lat.toFixed(5)+", "+p.lng.toFixed(5); }); }
+  else if(act==="save"){ saveForm(); }
+  else if(act==="cancel"){ editing=null; render(); }
+  else if(act==="edit"){ editing=db.custom.find(function(r){return r.id===v;}); f.tab="edit"; render(); window.scrollTo(0,0); }
+  else if(act==="del"){ if(confirm("이 식당을 삭제할까요?")){ db.custom=db.custom.filter(function(r){return r.id!==v;}); save(); render(); } }
+  else if(act==="export"){ exportData(); }
+  else if(act==="import"){ $("file").click(); }
+});
+document.addEventListener("input",function(ev){
+  if(ev.target.id==="q"){ f.q=ev.target.value; renderResults(); }
+});
+document.addEventListener("change",function(ev){
+  if(ev.target.id==="hide"){ db.hideSamples=ev.target.checked; save(); }
+  if(ev.target.id==="file" && ev.target.files[0]) importData(ev.target.files[0]);
+});
+
+render();
+</script>
+</body>
+</html>
