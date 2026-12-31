@@ -47,6 +47,11 @@
   .notice{font-size:12px;line-height:1.6;color:#805B00;background:#FFF7E0;border-radius:10px;padding:10px 12px;margin-bottom:10px}
   .check{display:flex;gap:8px;align-items:center;font-size:13px;margin-top:10px}
   .check input{width:auto}
+  #map{width:100%;height:320px;border:1px solid var(--line);border-radius:14px;overflow:hidden;margin-bottom:10px}
+  .pin{display:inline-block;transform:translate(-50%,-100%);white-space:nowrap;background:var(--accent);color:#fff;font-size:12px;font-weight:800;padding:4px 8px;border-radius:8px;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.3)}
+  .pin.sample{background:#805B00}
+  .pin.me{background:#1D5FD0}
+  .info{padding:10px 12px;font-size:13px;line-height:1.6;min-width:150px}
 </style>
 </head>
 <body>
@@ -91,6 +96,10 @@ var SAMPLES = [
   S("s7","예시 쌀국수","아시안",37.5078,127.0614,false,false,[["양지 쌀국수",10000],["분짜",14500]]),
   S("s8","예시 고깃집","고기",37.4925,127.0572,true,true,[["점심 김치찌개",10000],["한우 불고기",22000],["한우 모둠 1인",45000]])
 ];
+
+/* 네이버 클라우드 플랫폼의 Maps Client ID. 여기에 적거나 '식당 등록' 탭에서 입력합니다 (Client Secret은 넣지 마세요) */
+var NAVER_KEY_ID = "";
+var MAPKEY = "daechi_eats_naver_key";
 
 var db = {custom:[], hideSamples:false};
 var f = {tab:"find", area:0, me:null, radius:1000, budget:0, cat:"전체", room:false, resv:false, q:""};
@@ -157,6 +166,80 @@ function badge(v,label){
 }
 function roomBadge(v){
   return '<span class="badge'+(v===true?' yes':'')+'">룸 '+(v===true?'있음':v===false?'없음':'미확인')+'</span>';
+}
+
+/* ---------- 네이버 지도 ---------- */
+var mapEl=null, map=null, info=null, overlays=[], mapState="idle"; /* idle | loading | ready | error | auth */
+
+function mapKey(){
+  var k="";
+  try{ k=localStorage.getItem(MAPKEY)||""; }catch(e){}
+  return k || NAVER_KEY_ID;
+}
+
+window.navermap_authFailure=function(){ mapState="auth"; drawMap(); };
+
+function loadMap(){
+  if(mapState!=="idle" || !mapKey()) return;
+  mapState="loading";
+  var sc=document.createElement("script");
+  sc.src="https://oapi.map.naver.com/openapi/v3/maps.js?ncpKeyId="+encodeURIComponent(mapKey());
+  sc.onload=function(){ if(mapState==="loading") mapState=window.naver&&naver.maps?"ready":"error"; drawMap(); };
+  sc.onerror=function(){ mapState="error"; drawMap(); };
+  document.head.appendChild(sc);
+}
+
+function mapMessage(){
+  if(!mapKey()) return "네이버 지도를 보려면 <b>식당 등록</b> 탭에서 Client ID를 입력해 주세요.";
+  if(mapState==="auth") return "네이버 지도 인증에 실패했어요. Client ID와, 콘솔에 등록한 Web 서비스 URL이 지금 주소와 맞는지 확인해 주세요.";
+  if(mapState==="error") return "네이버 지도를 불러오지 못했어요. 인터넷 연결을 확인하고 새로고침해 주세요.";
+  if(mapState!=="ready") return "지도를 불러오는 중…";
+  return "";
+}
+
+/* 지도는 한 번만 만들고, 다시 그릴 때는 핀만 바꿉니다 */
+function drawMap(){
+  var slot=$("mapSlot");
+  if(!slot) return;
+  loadMap();
+  var msg=mapMessage();
+  if(msg){ slot.innerHTML='<div class="notice">'+msg+'</div>'; return; }
+  if(!mapEl){ mapEl=document.createElement("div"); mapEl.id="map"; }
+  if(mapEl.parentNode!==slot){ slot.innerHTML=""; slot.appendChild(mapEl); }
+
+  var c=center(), pos=new naver.maps.LatLng(c.lat,c.lng);
+  if(!map){
+    map=new naver.maps.Map(mapEl,{center:pos, zoom:15});
+    info=new naver.maps.InfoWindow({content:""});
+  }
+  info.close();
+  overlays.forEach(function(o){o.setMap(null);});
+  overlays=[];
+
+  var circle=new naver.maps.Circle({map:map, center:pos, radius:f.radius,
+    strokeColor:"#C8471B", strokeOpacity:0.6, strokeWeight:1, fillColor:"#C8471B", fillOpacity:0.06});
+  overlays.push(circle);
+  overlays.push(pin(pos, f.me?"내 위치":c.name, "me"));
+  results().forEach(function(x){
+    var r=x.r, m=pin(new naver.maps.LatLng(r.lat,r.lng), r.name+(r.sample?" (가상)":""), r.sample?"sample":"");
+    naver.maps.Event.addListener(m,"click",function(){
+      info.setContent('<div class="info"><b>'+esc(r.name)+'</b>'+(r.sample?' (가상 예시)':'')+'<br>'+distText(x.d)+
+        '<br>룸 '+(r.room===true?'있음':r.room===false?'없음':'미확인')+
+        ' · 예약 '+(r.resv===true?'가능':r.resv===false?'불가':'미확인')+
+        x.menus.slice(0,3).map(function(mn){return '<br>'+esc(mn.name)+' '+won(mn.price);}).join("")+'</div>');
+      info.open(map,m);
+    });
+    overlays.push(m);
+  });
+
+  /* 지역이나 반경이 바뀐 경우에만 화면을 옮깁니다 */
+  var view=c.lat+","+c.lng+","+f.radius;
+  if(mapEl.dataset.view!==view){ mapEl.dataset.view=view; map.fitBounds(circle.getBounds()); }
+}
+
+function pin(pos,label,kind){
+  return new naver.maps.Marker({map:map, position:pos, title:label,
+    icon:{content:'<div class="pin '+kind+'">'+esc(label)+'</div>', anchor:new naver.maps.Point(0,0)}});
 }
 
 function filtersHtml(){
@@ -234,6 +317,7 @@ function renderResults(){
     html+='<div class="count">'+base+' · 가까운 순</div>'+(body||emptyHtml());
   }
   $("results").innerHTML=html;
+  drawMap();
 }
 
 function yn(id,val,yes,no){
@@ -260,13 +344,16 @@ function editHtml(){
       '<label class="check"><input type="checkbox" id="hide"'+(db.hideSamples?' checked':'')+'> 가상 예시 식당 숨기기</label>'+
       '<div class="actions"><button class="btn" data-act="export">내보내기</button><button class="btn" data-act="import">가져오기</button></div>'+
       '<input type="file" id="file" accept=".json,application/json" hidden>'+
-      '<div class="meta" style="margin-top:8px">데이터는 이 브라우저에만 저장됩니다. 동료와 공유하려면 내보낸 파일을 전달하세요.</div></div>';
+      '<div class="meta" style="margin-top:8px">데이터는 이 브라우저에만 저장됩니다. 동료와 공유하려면 내보낸 파일을 전달하세요.</div></div>'+
+    '<div class="panel"><div class="label">네이버 지도 Client ID</div><input id="f_key" autocomplete="off" value="'+esc(mapKey())+'">'+
+      '<div class="actions"><button class="btn" data-act="key">저장</button></div>'+
+      '<div class="meta" style="margin-top:8px">네이버 클라우드 플랫폼에서 Maps(Dynamic Map) 애플리케이션을 만들면 발급됩니다. Client Secret은 넣지 마세요.</div></div>';
 }
 
 function render(){
   [].forEach.call(document.querySelectorAll(".tab"),function(b){b.classList.toggle("on",b.dataset.tab===f.tab);});
   if(f.tab==="edit"){ $("content").innerHTML=editHtml(); return; }
-  $("content").innerHTML=filtersHtml()+'<div id="results"></div>';
+  $("content").innerHTML=filtersHtml()+(f.tab==="find"?'<div id="mapSlot"></div>':'')+'<div id="results"></div>';
   renderResults();
 }
 
@@ -337,6 +424,10 @@ document.addEventListener("click",function(ev){
   else if(act==="cancel"){ editing=null; render(); }
   else if(act==="edit"){ editing=db.custom.find(function(r){return r.id===v;}); f.tab="edit"; render(); window.scrollTo(0,0); }
   else if(act==="del"){ if(confirm("이 식당을 삭제할까요?")){ db.custom=db.custom.filter(function(r){return r.id!==v;}); save(); render(); } }
+  else if(act==="key"){
+    try{ localStorage.setItem(MAPKEY,$("f_key").value.trim()); }catch(e){ alert("이 브라우저에는 저장할 수 없어요."); return; }
+    location.reload(); /* 지도 스크립트는 새 ID로 다시 불러와야 합니다 */
+  }
   else if(act==="export"){ exportData(); }
   else if(act==="import"){ $("file").click(); }
 });
