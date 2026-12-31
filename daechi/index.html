@@ -183,9 +183,20 @@ function cardHtml(x){
       (r.phone?'<a class="btn primary" href="tel:'+esc(r.phone.replace(/[^\d+]/g,""))+'">'+(r.resv?'전화 예약':'전화')+'</a>':'')+
       '<a class="btn" target="_blank" rel="noopener" href="https://map.naver.com/p/search/'+q+'">네이버지도</a>'+
       '<a class="btn" target="_blank" rel="noopener" href="https://map.kakao.com/link/search/'+q+'">카카오맵</a>'+
+      '<a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query='+q+'">구글지도</a>'+
       '<button class="btn" data-act="edit" data-val="'+r.id+'">수정</button>'+
       '<button class="btn danger" data-act="del" data-val="'+r.id+'">삭제</button></div>')+
   '</div>';
+}
+
+/* 선택한 지역의 실제 식당은 지도 서비스에서 검색합니다 (반경·가격 필터는 적용되지 않음) */
+function mapLinks(){
+  var c=center();
+  var naver="https://map.naver.com/p/search/"+encodeURIComponent((f.me?"":c.name+" ")+"맛집");
+  var google="https://www.google.com/maps/search/"+encodeURIComponent("맛집")+"/@"+c.lat+","+c.lng+",16z";
+  return '<div class="actions" style="margin:0 0 4px">'+
+    '<a class="btn" target="_blank" rel="noopener" href="'+naver+'">🗺 네이버지도 주변 맛집</a>'+
+    '<a class="btn" target="_blank" rel="noopener" href="'+google+'">🗺 구글지도 주변 맛집</a></div>';
 }
 
 function emptyHtml(){
@@ -201,6 +212,7 @@ function renderResults(){
   var list=results(), html=sampleNotice(list);
   var base=(f.me?"내 위치":AREAS[f.area].name)+" 반경 "+radiusText(f.radius);
   if(f.tab==="find"){
+    html+=mapLinks();
     html+='<div class="count">'+base+' · '+list.length+'곳 (가까운 순)</div>';
     html+=list.length?list.map(cardHtml).join(""):emptyHtml();
   } else {
